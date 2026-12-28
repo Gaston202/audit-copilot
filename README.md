@@ -17,6 +17,10 @@ reproducible. The LLM then turns them into a structured finding that an auditor 
 *Built by [Ghassen Siala](https://github.com/Gaston202) during a software engineering internship and published with
 permission. All data in this repository is synthetic.*
 
+![A finding drafted by a local LLM, with its evidence and the auditor's accept and reject buttons](docs/images/finding.png)
+
+*A real draft from `qwen3:8b` running locally: the evidence on top, the four-part finding below, and the auditor decides.*
+
 ## How it works
 
 ```mermaid
@@ -36,6 +40,8 @@ flowchart LR
 | **Change management** | Changes without test evidence or approval, segregation of duties |
 | **Computer operations** | Backup completeness and restoration evidence, incident SLA breaches |
 | **IT dependencies** | Interfaces without a reconciliation control, AI-assisted review of key report configurations |
+
+![Exceptions found by the rule engine for employees who left but still have an active account](docs/images/exceptions.png)
 
 If no LLM is available, the app falls back to manual drafts and everything else keeps working.
 
@@ -102,7 +108,12 @@ npm run dev
 ```
 
 Sign in with the seeded demo user `auditor@itgc.local` / `auditor-demo-2026`, then upload the files from
-[`backend/sample_data`](backend/sample_data).
+[`backend/sample_data`](backend/sample_data). To fill the app with a complete demo engagement instead, run this from
+`backend/` while the API is running with an LLM available:
+
+```bash
+python scripts/seed_demo_engagement.py
+```
 
 > The demo users and the default JWT key are for local use. Before deploying, set `AUTH_SEED_DEMO_USERS=false` and a
 > random `JWT_SECRET_KEY`.

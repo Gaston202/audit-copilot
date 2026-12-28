@@ -2,7 +2,7 @@
 
 Creates 'Demo Manufacturing SARL' (auditor label 'Demo Auditor'), uploads all
 anonymized sample extracts with canonical mappings, runs all 10 tests, drafts
-findings, polishes one accepted finding, remediates a few exceptions, and runs
+one finding and accepts it, remediates a few exceptions, and runs
 the Module 4 AI-assisted document review. Reuses the exact payloads proven by
 scripts/e2e_workflow.py but skips its assertions.
 """
@@ -252,56 +252,36 @@ def main() -> int:
     # ---- Findings: draft narrative for one 2.2 SoD exception, polish + accept ----
     excs = c.get(f"/engagements/{eid}/exceptions").json()
     sod_exc = next(e for e in excs if e["control_id"] == "2.2")
-    fin = c.post(f"/exceptions/{sod_exc['id']}/narrative", timeout=180.0).json()
-    print("finding source:", fin.get("source"), "| id:", fin.get("id"))
-    fid = fin["id"]
-    # Polish the narrative to production wording (the auditor-edit step of the flow)
-    polished = {
-        "observation": (
-            "For change CHG-1005, the requester and the approver are the same person "
-            "(domain account j.martin). The change-management procedure requires that "
-            "development changes be approved by a person other than the requester. "
-            "One of 8 changes tested in the period (12.5%) was self-approved."
-        ),
-        "risk": (
-            "Self-approval removes the independent review that detects unauthorized or "
-            "defective changes. A developer could push unreviewed code into production, "
-            "which may result in incorrect financial processing or undetected data "
-            "manipulation in systems feeding the financial statements."
-        ),
-        "root_cause": (
-            "The workflow tool does not technically prevent self-approval, and the "
-            "change-management standard operating procedure does not restate the "
-            "requester/approver segregation for emergency changes."
-        ),
-        "recommendation": (
-            "Enforce a system rule preventing the approver from equaling the requester "
-            "in the change tool, and require documented delegated approval for emergency "
-            "changes. Re-perform SoD testing after remediation."
-        ),
-    }
-    upd = c.put(f"/findings/{fid}", json={**polished, "status": "accepted", "auditor": AUDITOR})
-    upd.raise_for_status()
+    draft = c.post(f"/exceptions/{sod_exc['id']}/narrative", timeout=180.0).json()
+    print("finding source:", draft.get("source"), "| model:", draft.get("model"))
+    # The draft endpoint returns only the text, so look the saved finding up by exception.
+    findings = c.get(f"/engagements/{eid}/findings").json()
+    fid = next(f["id"] for f in findings if f["exception_id"] == sod_exc["id"])
+    c.put(f"/findings/{fid}", json={"status": "accepted", "auditor": AUDITOR}).raise_for_status()
     print("finding accepted")
 
     # ---- Remediate two exceptions (audit-trail entries) ----
-    exc11 = next(e for e in excs if e["control_id"] == "1.1")
-    rem1 = c.post(
-        f"/exceptions/{exc11['id']}/remediate",
-        json={
-            "action_type": "access_request_ref",
-            "access_request_ref": "ARF-2026-0142",
-            "justification": "Late-filed Access Request form located and validated with HR.",
-        },
-    )
-    print("remediate 1.1:", rem1.status_code)
+    # Test 1.1 only looks back 90 days, so the dated sample may not raise an exception.
+    exc11 = next((e for e in excs if e["control_id"] == "1.1"), None)
+    if exc11:
+        rem1 = c.post(
+            f"/exceptions/{exc11['id']}/remediate",
+            json={
+                "action_type": "access_request_ref",
+                "ref_value": "ARF-2026-0142",
+                "reviewer": AUDITOR,
+                "note": "Late-filed Access Request form located and validated with HR.",
+            },
+        )
+        print("remediate 1.1:", rem1.status_code)
     exc21 = next(e for e in excs if e["control_id"] == "2.1")
     rem2 = c.post(
         f"/exceptions/{exc21['id']}/remediate",
         json={
             "action_type": "evidence_ref",
-            "evidence_ref": "TEST-EVID-CHG-1002",
-            "justification": "Test evidence filed by the client after extract date.",
+            "ref_value": "TEST-EVID-CHG-1002",
+            "reviewer": AUDITOR,
+            "note": "Test evidence filed by the client after extract date.",
         },
     )
     print("remediate 2.1:", rem2.status_code)
