@@ -1,0 +1,7 @@
+samaccountname,displayname,employeeID,enabled,lastlogondate,account_expires,distinguishedname
+sarah.chen,Sarah Chen,E10432,False,2026-03-11,2026-03-12,"CN=sarah.chen,OU=Disabled Users,DC=corp"
+marc.dubois,Marc Dubois,E10451,True,2026-03-30,never,"CN=marc.dubois,OU=Users,DC=corp"
+li.wei,Li Wei,E10460,True,2026-04-01,never,"CN=li.wei,OU=Users,DC=corp"
+ahmed.khan,Ahmed Khan,E10477,False,2026-04-14,2026-04-15,"CN=ahmed.khan,OU=Disabled Users,DC=corp"
+nina.petrova,Nina Petrova,E10488,True,2026-04-18,never,"CN=nina.petrova,OU=Users,DC=corp"
+robert.jones,Robert Jones,E20001,True,2026-05-10,never,"CN=robert.jones,OU=Users,DC=corp"

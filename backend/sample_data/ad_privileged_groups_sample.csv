@@ -1,0 +1,6 @@
+samaccountname,displayname,employeeID,privileged_role,justification
+admin.alice,Alice Admin,E40001,Domain Admins,Break-glass account — SOC on-call rotation (ticket SEC-101)
+admin.bob,Bob Admin,E40002,Enterprise Admins,
+svc.backup,Backup Service,E40003,Backup Operators,Nightly backup job — ticket IT-2231
+carol.priv,Carol Privileged,E40004,Domain Admins,
+dave.auditor,Dave Auditor,E40005,Account Operators,

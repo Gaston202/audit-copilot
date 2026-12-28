@@ -1,0 +1,191 @@
+# CI — runs on every push to main and every PR. Quality gates (backend lint/tests,
+# frontend lint/typecheck/build, Bicep lint, docker-compose smoke) MUST pass; the
+# security scans are advisory (report in the log, do not block) because base-image
+# and transitive highs are noise for a showcase — promote them to blocking once a
+# baseline is established.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  # Required by azure/login (OIDC) in the `infra` job. Only used when the
+  # AZURE_CLIENT_ID variable is set; fork PRs don't receive vars, so the login
+  # and validate steps are skipped there (offline Bicep lint still runs).
+  id-token: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ─────────────────────────────────────────────────────────────────────────
+  # Backend: ruff lint + format check + pytest
+  # ─────────────────────────────────────────────────────────────────────────
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      # ruff is a dev/lint tool, not a runtime dep, so install it explicitly.
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: pytest -q
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Frontend: eslint + tsc --noEmit + next build
+  # ─────────────────────────────────────────────────────────────────────────
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      # Next.js build cache — speeds up `next build` across runs.
+      - uses: actions/cache@v4
+        with:
+          path: frontend/.next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/next.config.mjs') }}
+          restore-keys: nextjs-${{ runner.os }}-
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Security: pip-audit, npm audit (prod deps), trivy fs + trivy image (both
+  # Dockerfiles). All advisory (continue-on-error) — see header note.
+  # ─────────────────────────────────────────────────────────────────────────
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pip-audit (backend dependencies)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit
+      - name: pip-audit (backend)
+        continue-on-error: true
+        working-directory: backend
+        run: pip-audit -r requirements.txt
+
+      # npm audit (frontend, production deps only)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: frontend
+      - name: npm audit (frontend, prod deps)
+        continue-on-error: true
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+      # trivy fs (repo) — scans lockfiles / requirements for known CVEs
+      - name: trivy fs (repo)
+        uses: aquasecurity/trivy-action@v0.24.0
+        continue-on-error: true
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+      # trivy image — build both images and scan them
+      - uses: docker/setup-buildx-action@v3
+      - name: build api image
+        run: docker build -t itgc-api:ci ./backend
+      - name: trivy image (api)
+        uses: aquasecurity/trivy-action@v0.24.0
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: itgc-api:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - name: build web image
+        run: docker build -t itgc-web:ci ./frontend
+      - name: trivy image (web)
+        uses: aquasecurity/trivy-action@v0.24.0
+        continue-on-error: true
+        with:
+          scan-type: image
+          image-ref: itgc-web:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Infra: Bicep lint (offline, always) + deployment validate (when OIDC vars
+  # are configured). Validate is read-only against the existing rg-itgc-dev.
+  # ─────────────────────────────────────────────────────────────────────────
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # az CLI is preinstalled on ubuntu-latest; install the bicep binary.
+      - run: az bicep install
+      # Offline lint gate — must be warning-free. Always runs (no Azure auth).
+      - run: az bicep build --file infra/main.bicep --outfile $RUNNER_TEMP/main.json
+      # Live validation — only when the OIDC variables are configured. Skipped
+      # on fork PRs (vars are not exported to forks) and before one-time setup.
+      - uses: azure/login@v2
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: az deployment group validate
+        if: ${{ vars.AZURE_CLIENT_ID != '' }}
+        run: |
+          az deployment group validate \
+            -f infra/main.bicep \
+            -g rg-itgc-dev \
+            --parameters @infra/main.parameters.json
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Docker-compose smoke (spec §8): build both images, bring the stack up,
+  # curl /health on the api and / on the web, then tear down. Catches
+  # Dockerfile / standalone-output regressions before deploy. Secret-free: the
+  # api starts on config defaults + a placeholder DATABASE_URL and /health is
+  # green even with the DB down.
+  # ─────────────────────────────────────────────────────────────────────────
+  docker-compose-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # docker-compose.yml reads backend/.env via env_file; supply a placeholder
+      # so compose doesn't refuse to start. /health is 200 without a real DB.
+      - name: create placeholder backend/.env
+        run: |
+          printf 'DATABASE_URL=postgresql://placeholder:placeholder@db.example.com/placeholder\nOLLAMA_BASE_URL=http://host.docker.internal:11434\nOLLAMA_MODEL=placeholder\nCORS_ORIGINS=http://localhost:3000\nREDACT_PII=false\n' > backend/.env
+      - name: compose up (build + wait for health)
+        run: docker compose up -d --wait
+      - name: curl api /health
+        run: curl -fsS http://localhost:8000/health
+      - name: curl web /
+        run: curl -fsS http://localhost:3000/
+      - name: compose down
+        if: always()
+        run: docker compose down

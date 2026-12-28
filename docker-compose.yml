@@ -1,0 +1,50 @@
+# Reproducible local dev: api + web in containers, talking to hosted Neon +
+# (local or cloud) Ollama. No local Postgres / Ollama process required.
+#
+# Usage:
+#   1. Copy backend/.env.example -> backend/.env and fill DATABASE_URL (+ Ollama).
+#   2. docker compose up -d
+#   3. curl http://localhost:8000/health  and  open http://localhost:3000
+#   4. docker compose down
+#
+# The web container proxies same-origin /api/* to http://api:8000 (docker DNS),
+# so the browser only ever talks to :3000 — no CORS preflight in the browser.
+
+services:
+  api:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    env_file:
+      # Reuse the backend's own env (DATABASE_URL, Ollama, CORS, ...). compose-level
+      # `environment:` below overrides specific values for the container context.
+      - ./backend/.env
+    environment:
+      # Local Ollama runs on the host; from inside the container reach it via
+      # host.docker.internal (Docker Desktop). If you use Ollama Cloud (https://...
+      # + OLLAMA_API_KEY), delete this override so your .env value is used as-is.
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      CORS_ORIGINS: http://localhost:3000
+      # Unset locally -> OpenTelemetry no-op.
+      OTEL_CONNECTION_STRING: ""
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=5).status==200 else 1)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      # Read at runtime by the /api route handler. docker DNS resolves `api`.
+      BACKEND_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy

@@ -1,0 +1,14 @@
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = [".venv", "uploads", "sample_data", "ruvector.db"]
+
+[tool.ruff.lint]
+# Default (E4/E7/E9/F) plus import sorting. Style-heavy families (UP/B/SIM) and
+# ARG are intentionally NOT enabled — they would force cosmetic rewrites across
+# product code that are out of scope for the DevOps work. (The pre-existing
+# `# noqa: ARG001` comments in tests are now inert no-ops, kept harmlessly.)
+select = ["E", "F", "I"]
+ignore = [
+    "E501",  # line length is handled by the formatter, not the linter
+]

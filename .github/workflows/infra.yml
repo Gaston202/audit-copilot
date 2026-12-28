@@ -1,0 +1,108 @@
+# Infra CD — provisions/updates the Azure resources from Bicep when the infra/
+# templates change (or on manual dispatch). OIDC login → bicep build (offline
+# lint) → deployment validate (live, read-only) → what-if (informational diff)
+# → deployment create (applies the change). Does NOT write Key Vault secret
+# values — the operator does that once with `az keyvault secret set` (see
+# infra/README.md); Bicep only wires the keyVaultUrl references.
+name: Infra
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+  workflow_dispatch:
+
+concurrency:
+  # One infra apply per env at a time — Bicep deployments are not safe to race.
+  group: infra-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  # Required by azure/login (OIDC federated token). No client secret.
+  id-token: write
+
+env:
+  AZURE_RG: rg-itgc-dev
+  BICEP_FILE: infra/main.bicep
+  PARAMETERS: infra/main.parameters.json
+
+jobs:
+  provision:
+    # Skipped until the Azure OIDC variables are configured.
+    if: ${{ vars.AZURE_CLIENT_ID != '' }}
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+
+      # Offline lint gate: compiles Bicep → ARM and fails on warnings. Catches
+      # syntax / type errors without needing Azure connectivity (runs even
+      # before OIDC is set up).
+      - run: az bicep install
+      - name: bicep build (lint)
+        run: az bicep build --file "$BICEP_FILE" --outfile "$RUNNER_TEMP/main.json"
+
+      # OIDC login — same federated identity as deploy.yml. The principal needs
+      # Contributor on the resource group (to create/update resources) and, for
+      # first-run role assignments on the container apps' managed identities,
+      # the ability to assign roles (Contributor covers RBAC role assignment
+      # at the RG scope via Microsoft.Authorization/roleAssignments/write).
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Live, read-only validation against the existing rg-itgc-dev. Catches
+      # policy / quota / cross-resource reference errors that offline lint can't
+      # (e.g. a keyVaultUrl pointing at a secret name that doesn't exist yet
+      # would surface here). Fails the job if the template is invalid.
+      - name: az deployment group validate
+        run: |
+          az deployment group validate \
+            -f "$BICEP_FILE" \
+            -g "$AZURE_RG" \
+            --parameters "@$PARAMETERS"
+
+      # Informational what-if: shows the diff the apply would make (Create /
+      # Modify / NoChange / Ignore). Not a gate — what-if flags cosmetic
+      # "Modify" entries (e.g. a principalId expressed as a Bicep reference vs
+      # a literal GUID resolves to the same value at apply time). Surfaced in
+      # the log so a human can sanity-check before the create runs on dispatch.
+      - name: az deployment group what-if
+        continue-on-error: true
+        run: |
+          az deployment group what-if \
+            -f "$BICEP_FILE" \
+            -g "$AZURE_RG" \
+            --parameters "@$PARAMETERS" || true
+
+      # Apply. Idempotent — re-running on unchanged templates is a no-op. On
+      # first run creates ACR/KV/CAE/ACA; on later runs updates in place. The
+      # container apps' revisions will only go green once their Key Vault
+      # secrets exist (operator writes those once) — the resource creation
+      # itself succeeds regardless.
+      - name: az deployment group create
+        run: |
+          az deployment group create \
+            -f "$BICEP_FILE" \
+            -g "$AZURE_RG" \
+            --parameters "@$PARAMETERS" \
+            --query properties.outputs \
+            -o json > "$RUNNER_TEMP/outputs.json"
+
+      # Surface the deployment outputs (apiUrl, webUrl, acrLoginServer,
+      # keyVaultUri, appInsightsConnectionString, …) in the run summary so an
+      # operator doesn't need to portal/CLI-dig for them after a provision.
+      - name: outputs summary
+        if: always()
+        run: |
+          {
+            echo "## Infra provision — dev"
+            echo ""
+            echo '```json'
+            cat "$RUNNER_TEMP/outputs.json" 2>/dev/null || echo '{}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,9 @@
+samaccountname,displayname,employeeID,enabled,whencreated,access_request_id
+alice.green,Alice Green,E30001,True,2026-05-01,ARF-1001
+bob.blue,Bob Blue,E30002,True,2026-04-15,
+carol.white,Carol White,E30003,False,2026-05-20,
+dave.black,Dave Black,E30004,True,2026-01-10,
+eve.red,Eve Red,E30005,True,2026-06-10,ARF-1002
+frank.gray,Frank Gray,E30006,True,2026-03-25,
+grace.yellow,Grace Yellow,E30007,True,2026-03-19,
+heidi.purple,Heidi Purple,E30008,True,2026-06-30,

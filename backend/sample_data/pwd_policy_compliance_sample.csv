@@ -1,0 +1,7 @@
+samaccountname,displayname,employeeID,pwd_last_set,pwd_length,has_upper,has_lower,has_digit,has_special,pwd_history_count
+alice.pwd,Alice Pwd,E50001,2026-06-01,14,true,true,true,true,8
+bob.pwd,Bob Pwd,E50002,2026-02-10,8,true,true,true,false,3
+carol.pwd,Carol Pwd,E50003,2026-01-05,14,true,true,true,true,6
+dave.pwd,Dave Pwd,E50004,2026-05-20,14,true,true,false,false,5
+eve.pwd,Eve Pwd,E50005,2025-11-01,16,true,true,true,true,7
+frank.pwd,Frank Pwd,E50006,2026-06-10,14,true,true,true,true,5

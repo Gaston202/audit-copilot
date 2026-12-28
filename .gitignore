@@ -1,0 +1,63 @@
+# ---- Python / backend ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.venv-report/
+env/
+.env
+backend/.env
+backend/uploads/
+*.db
+ruvector.db
+
+# ---- Node / frontend ----
+node_modules/
+.next/
+out/
+build/
+frontend/.env.local
+.DS_Store
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+
+# ---- Logs ----
+*.log
+# Transient deploy logs from local `az` runs.
+deploy.out
+deploy.err
+
+# ---- Secrets / local credentials (NEVER commit) ----
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+
+# ---- Neon (local infra credentials / account identifiers) ----
+.neon
+.neon/
+
+# ---- Local agent / tooling state (not part of the deliverable) ----
+.claude/
+.agents/
+skills-lock.json
+
+# ---- Test / e2e artifacts ----
+backend/.pytest_cache/
+.coverage
+htmlcov/
+*.output
+
+# ---- Azure IaC build artifacts ----
+# Compiled ARM template — regenerable from Bicep via `az bicep build`.
+infra/main.json

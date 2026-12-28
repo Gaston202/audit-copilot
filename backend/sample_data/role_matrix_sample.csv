@@ -1,0 +1,6 @@
+role,authorized_access_right
+AP Clerk,AP_AR_INVOICE_ENTRY
+AP Manager,AP_JE_POST
+AP Manager,AP_AR_INVOICE_ENTRY
+GL Analyst,GL_REPORTING_VIEW
+GL Analyst,AP_JE_POST

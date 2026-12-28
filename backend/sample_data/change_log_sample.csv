@@ -1,0 +1,9 @@
+change_id,description,requester,approver,approval_date,test_evidence_ref,change_date,requester_role,approver_role,system
+CHG-1001,Increase AP invoice approval threshold to 25k EUR,jdoe,asmith,2026-06-01,TEST-1001,2026-06-03,Developer,Release Manager,SAP-FI
+CHG-1002,Patch CRM contact dedup rule (hotfix),jdoe,asmith,2026-06-05,,2026-06-06,Developer,Release Manager,CRM
+CHG-1003,Enable new bank interface for SEPA CT,mbrown,,,TEST-1003,2026-07-02,Developer,,SAP-FI
+CHG-1004,Emergency tax-rate table update for Q3,mbrown,,,,2026-07-08,Developer,,SAP-FI
+CHG-1005,Self-service password reset banner text,lee,lee,2026-06-09,TEST-1005,2026-06-10,Developer,Developer,AD
+CHG-1006,Migrate GL mapping for new cost-centre hierarchy,jdoe,rjones,2026-07-01,TEST-1006,2026-07-03,Developer,Change Manager,SAP-FI
+CHG-1007,Add read-only role for external auditors,tng,rjones,2026-07-05,TEST-1007,2026-07-06,Developer,Release Manager,AD
+CHG-1008,Refresh FX rates reference table feed,kwang,asmith,2026-07-09,TEST-1008,2026-07-11,Analyst,Release Manager,SAP-FI

@@ -1,0 +1,38 @@
+# Never send these to the build daemon — keeps the context small and keeps
+# secrets / local artifacts out of the image. (Docker does NOT read .gitignore.)
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.coverage
+
+# Secrets — must never enter the image
+.env
+.env.*
+!.env.example
+
+# Local DBs / uploads / scratch
+*.db
+ruvector.db
+uploads/
+sample_data/
+server.log
+.dev.log
+
+# Not needed at runtime
+tests/
+scripts/
+.claude/
+skills-lock.json
+pyproject.toml
+pytest.ini
+
+# VCS / IDE
+.git/
+.gitignore
+.idea/
+.vscode/
+.DS_Store

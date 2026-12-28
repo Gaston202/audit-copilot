@@ -1,0 +1,245 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ───────────────────────────────────────────────────────────
+   Audit Copilot base layer
+   Neutral surfaces, hairline borders, restrained motion,
+   blue (#1D4ED8) as the primary accent.
+   ─────────────────────────────────────────────────────────── */
+
+:root {
+  /* surfaces & lines */
+  --bg: 255 255 255;
+  --surface: 255 255 255;
+  --surface-2: 250 250 250;
+  --surface-3: 244 244 245;
+  --border: 228 228 228;
+  --border-strong: 212 212 216;
+
+  /* text */
+  --text: 24 24 27;
+  --text-muted: 82 82 91;
+  --text-subtle: 161 161 170;
+
+  /* accent = blue (#1D4ED8) */
+  --accent: 29 78 216;
+  --accent-strong: 30 58 138; /* hover/active */
+  --accent-fg: 255 255 255;
+  --ring: 29 78 216;
+
+
+  /* semantic */
+  --success: 22 163 84;
+  --success-subtle: 236 253 245;
+  --warning: 202 138 4;
+  --warning-subtle: 254 252 232;
+  --danger: 220 38 38;
+  --danger-subtle: 254 242 242;
+  --info: 37 99 235;
+  --info-subtle: 239 246 255;
+
+  /* Per-module accent identities (Task #22). One hue per module, kept muted so
+     they read as identity, not alarm. Subtle variants for tinted backgrounds. */
+  --mod-access: 29 78 216;        /* Access Management — blue */
+  --mod-access-subtle: 239 246 255;
+  --mod-change: 79 70 229;        /* Change Management — indigo */
+  --mod-change-subtle: 238 242 255;
+  --mod-ops: 6 95 70;             /* Computer Operations — teal-green */
+  --mod-ops-subtle: 236 253 245;
+  --mod-deps: 217 70 239;         /* IT Dependencies — fuchsia */
+  --mod-deps-subtle: 253 244 255;
+}
+
+[data-theme="dark"] {
+  --bg: 9 9 11;
+  --surface: 17 17 19;
+  --surface-2: 24 24 27;
+  --surface-3: 39 39 42;
+  --border: 39 39 42;
+  --border-strong: 63 63 70;
+
+  --text: 244 244 245;
+  --text-muted: 161 161 170;
+  --text-subtle: 113 113 122;
+
+  /* Ring lifts to a lighter blue for visibility */
+  --accent: 29 78 216;
+  --accent-strong: 30 58 138;
+  --accent-fg: 255 255 255;
+  --ring: 96 165 250;
+
+
+  --success: 74 222 128;
+  --success-subtle: 20 50 33;
+  --warning: 250 204 21;
+  --warning-subtle: 50 44 14;
+  --danger: 248 113 113;
+  --danger-subtle: 60 20 20;
+  --info: 96 165 250;
+  --info-subtle: 20 30 50;
+
+  /* Module identities read slightly lifted on dark surfaces. */
+  --mod-access: 96 165 250;
+  --mod-access-subtle: 16 26 48;
+  --mod-change: 129 140 248;
+  --mod-change-subtle: 20 22 45;
+  --mod-ops: 94 234 212;
+  --mod-ops-subtle: 8 30 24;
+  --mod-deps: 232 121 249;
+  --mod-deps-subtle: 35 16 40;
+}
+
+html,
+body {
+  background-color: rgb(var(--bg));
+  color: rgb(var(--text));
+  font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Neutral scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--border-strong)) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(var(--border-strong));
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 99px;
+}
+
+::selection {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-fg));
+}
+
+/* ───────────────────────────────────────────────────────────
+   Accessibility base
+   ─────────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid rgb(var(--ring));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.live-region {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+/* Keyboard hint chip */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  padding: 0 0.3rem;
+  height: 1.25rem;
+  border: 1px solid rgb(var(--border));
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: rgb(var(--surface-2));
+  color: rgb(var(--text-muted));
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
+/* Native select reset toward the new system */
+select {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--text));
+}
+
+/* Shared input/textarea style */
+.field-input {
+  width: 100%;
+  height: 2.5rem;
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--border));
+  color: rgb(var(--text));
+  padding: 0 0.75rem;
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.875rem;
+  border-radius: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field-input::placeholder {
+  color: rgb(var(--text-subtle));
+}
+.field-input:focus {
+  outline: none;
+  border-color: rgb(var(--text-muted));
+  box-shadow: 0 0 0 3px rgb(var(--ring) / 0.2);
+}
+textarea.field-input {
+  height: auto;
+  min-height: 5rem;
+  padding: 0.55rem 0.75rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* ───────────────────────────────────────────────────────────
+   Print — client-side export of findings
+   ─────────────────────────────────────────────────────────── */
+.print-only {
+  display: none;
+}
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

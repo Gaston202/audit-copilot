@@ -1,0 +1,177 @@
+# CD — deploys to Azure Container Apps after CI passes on main (or on manual
+# dispatch). Logs in to Azure with OIDC (no stored client secret), builds both
+# images, pushes them to ACR tagged by the commit SHA (+ :latest), rolls each
+# container app to the new image, then smoke-tests the live endpoints.
+#
+#
+# OIDC prerequisites (one-time, see infra/README.md): a federated identity
+# credential on the deploy principal for this repo, plus the GitHub variables
+# AZURE_CLIENT_ID / AZURE_TENANT_ID / AZURE_SUBSCRIPTION_ID / ACR_NAME. Until
+# those are set the deploy job is skipped.
+name: Deploy
+
+on:
+  # Runs automatically when the CI workflow completes successfully on main.
+  # `workflow_run` always executes on the default branch; the `if` filters to
+  # CI successes so a red CI never ships.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  # Manual run from the Actions tab (e.g. to redeploy the current HEAD, or to
+  # re-run after fixing OIDC). Lets you deploy without pushing a new commit.
+  workflow_dispatch:
+
+# Only one deploy in flight per environment at a time — a new push mid-deploy
+# cancels and supersedes the older run rather than racing the image roll.
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # Required by azure/login to mint the OIDC federated token. Without this the
+  # login step fails with "AOIDC..." — there is no client secret involved.
+  id-token: write
+
+env:
+  # Resource names for the `dev` environment (rg-itgc-dev). Not secret — they
+  # are visible in the Azure portal / `az` output. Centralized here so the
+  # whole workflow stays in sync if a name changes.
+  AZURE_RG: rg-itgc-dev
+  ACR_NAME: ${{ vars.ACR_NAME }}
+  ACR_LOGIN_SERVER: ${{ vars.ACR_NAME }}.azurecr.io
+  API_APP: aca-itgc-api-dev
+  WEB_APP: aca-itgc-web-dev
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # For the workflow_run trigger: only proceed when CI *succeeded*. The
+    # workflow_dispatch path has no `workflow_run` event payload, so allow it
+    # unconditionally (it's an intentional manual deploy).
+    if: ${{ vars.AZURE_CLIENT_ID != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+        # For workflow_run, checkout the exact commit CI ran against (not the
+        # default branch tip, which may have moved on). For workflow_dispatch
+        # this falls back to the ref that was selected.
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
+
+      # Resolve the deploy tag once: the 7-char short SHA of the commit being
+      # deployed. Used for both the ACR image tag and the job summary, so a
+      # failed roll can be rolled back with `az containerapp update --image
+      # <acr>/<image>:<previous-sha>`.
+      - name: resolve image tag
+        id: tag
+        run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # OIDC login — exchanges a short-lived GitHub OIDC token for Azure ARM
+      # credentials using the federated identity configured on AZURE_CLIENT_ID.
+      # No client secret is ever stored in GitHub.
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Authenticate docker to ACR using the logged-in principal (it carries
+      # AcrPush, so it can both push and the apps' managed identities can pull).
+      - name: az acr login
+        run: az acr login --name "$ACR_NAME"
+
+      # Build + push the API image. buildx with push avoids a separate `docker
+      # push` and tags both :<sha> (immutable, the rollback handle) and
+      # :latest (the human-friendly pointer).
+      - uses: docker/setup-buildx-action@v3
+      - name: build + push api image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          push: true
+          # Two tags: the pinned SHA (rollback target) and the rolling latest.
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/itgc-api:${{ steps.tag.outputs.sha }}
+            ${{ env.ACR_LOGIN_SERVER }}/itgc-api:latest
+          # GitHub Actions cache keeps the pip + layer rebuilds cheap across
+          # runs (the requirements layer is the slow one).
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: build + push web image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/itgc-web:${{ steps.tag.outputs.sha }}
+            ${{ env.ACR_LOGIN_SERVER }}/itgc-web:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Roll each container app to the freshly pushed SHA image. ACA pulls via
+      # the app's system-assigned managed identity (AcrPull) — no registry
+      # admin password in the workflow. `update` creates a new revision and
+      # activates it.
+      - name: roll api app to new image
+        run: |
+          az containerapp update \
+            -n "$API_APP" -g "$AZURE_RG" \
+            --image "$ACR_LOGIN_SERVER/itgc-api:${{ steps.tag.outputs.sha }}"
+
+      - name: roll web app to new image
+        run: |
+          az containerapp update \
+            -n "$WEB_APP" -g "$AZURE_RG" \
+            --image "$ACR_LOGIN_SERVER/itgc-web:${{ steps.tag.outputs.sha }}"
+
+      # Give the new revisions a moment to pull the image and pass their
+      # liveness probes before the smoke curl. 30s is enough for a warm ACR
+      # pull on an already-running app; bump if cold-starting min-replicas-0.
+      - name: wait for rollout
+        run: sleep 30
+
+      # Post-deploy smoke (spec §6.4): fail the job on non-200 so a bad image
+      # surfaces here instead of in a user's browser. Curls the API /health
+      # (DB + app liveness) and the web root (Next standalone serving).
+      - name: resolve live FQDNs
+        id: fqdn
+        run: |
+          api=$(az containerapp show -n "$API_APP" -g "$AZURE_RG" --query properties.configuration.ingress.fqdn -o tsv)
+          web=$(az containerapp show -n "$WEB_APP" -g "$AZURE_RG" --query properties.configuration.ingress.fqdn -o tsv)
+          echo "api=https://$api" >> "$GITHUB_OUTPUT"
+          echo "web=https://$web" >> "$GITHUB_OUTPUT"
+
+      - name: smoke test api /health
+        run: |
+          url="${{ steps.fqdn.outputs.api }}/health"
+          echo "GET $url"
+          # -f fails the step on HTTP >=400; -i prints headers + body for the log.
+          curl -fsS -i "$url" | tee /tmp/health.out
+          # Sanity-check the payload says the app (not just the ingress) is up.
+          grep -q '"status":"ok"' /tmp/health.out
+
+      - name: smoke test web /
+        run: |
+          url="${{ steps.fqdn.outputs.web }}/"
+          echo "GET $url"
+          curl -fsS -o /dev/null -w "web / HTTP %{http_code}\n" "$url"
+
+      # Record what shipped in the run summary so an operator can roll back by
+      # image tag without digging through logs. ACA revision labels need
+      # multiple-revision mode, so keep this best-effort.
+      - name: deployment summary
+        if: always()
+        run: |
+          {
+            echo "## Deploy to dev — ${{ steps.tag.outputs.sha }}"
+            echo ""
+            echo "| app | image |"
+            echo "|-----|-------|"
+            echo "| $API_APP | \`$ACR_LOGIN_SERVER/itgc-api:${{ steps.tag.outputs.sha }}\` |"
+            echo "| $WEB_APP | \`$ACR_LOGIN_SERVER/itgc-web:${{ steps.tag.outputs.sha }}\` |"
+            echo ""
+            echo "Rollback: \`az containerapp update -n <app> -g $AZURE_RG --image <acr>/<image>:<previous-sha>\`"
+          } >> "$GITHUB_STEP_SUMMARY"

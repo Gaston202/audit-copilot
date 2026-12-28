@@ -1,0 +1,6 @@
+samaccountname,displayname,employeeID,access_right,assignment_date,justification
+alice.uar,Alice Uar,E60001,AP_AR_INVOICE_ENTRY,2026-04-01,Daily AP processing — role description on file
+bob.uar,Bob Uar,E60002,AP_JE_POST,2026-03-15,
+carol.uar,Carol Uar,E60003,SEC_ADMIN_OVERRIDE,2026-05-01,
+dave.uar,Dave Uar,E60004,AP_AR_INVOICE_ENTRY,2026-02-20,Daily AP role — ticket IT-1180
+eve.uar,Eve Uar,E60005,GL_REPORTING_VIEW,2026-06-01,

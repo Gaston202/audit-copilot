@@ -1,0 +1,6 @@
+source_system,source_field,target_system,target_field,reconciliation_control
+SAP,BKPF-BELNR,OracleGL,GL_DOC,Y
+CRM,Acct_Balance,DW,cust_bal,Y
+LegacyHR,salary_amt,Payroll,pay_amount,N
+Salesforce,opp_value,BI,revenue,
+Mainframe,txn_count,DW,txn_total,

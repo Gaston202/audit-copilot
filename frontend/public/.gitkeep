@@ -1,0 +1,2 @@
+# Keeps the public/ directory in git so the Dockerfile's `COPY public ./public`
+# always has a target. Drop real static assets (favicon, images) here.

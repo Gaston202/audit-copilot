@@ -1,0 +1,22 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+pandas==2.2.3
+openpyxl==3.1.5
+python-multipart==0.0.20
+httpx==0.28.1
+pytest==8.3.4
+# Auth (P1 #5) — local JWT: bcrypt password hashing + PyJWT token signing.
+bcrypt>=4.0.0
+pyjwt>=2.8.0
+pypdf==4.3.1
+# PDF report generation (audit report export — pure Python, no system libs so it
+# runs in the ACA container without extra apt packages).
+reportlab==4.2.5
+# OpenTelemetry + Azure Monitor (observability — only activated when
+# OTEL_CONNECTION_STRING is set, e.g. from Key Vault in ACA)
+azure-monitor-opentelemetry>=1.0.0
+opentelemetry-instrumentation-httpx>=0.45b0

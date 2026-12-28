@@ -1,0 +1,7 @@
+employee_id,full_name,termination_date,employment_status,termination_type
+E10432,Sarah Chen,2026-03-12,Terminated,Voluntary
+E10451,Marc Dubois,2026-03-28,Terminated,Involuntary
+E10460,Li Wei,2026-04-02,Terminated,Contract end
+E10477,Ahmed Khan,2026-04-15,Terminated,Voluntary
+E10488,Nina Petrova,2026-04-20,Terminated,Voluntary
+E10501,John Smith,2026-05-01,Terminated,Involuntary
